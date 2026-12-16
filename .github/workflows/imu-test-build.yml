@@ -43,10 +43,16 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
 
       - name: Build
-        shell: cmd
+        shell: pwsh
         run: |
-          cd acquisition-board\Build
-          msbuild OE_PLUGIN_acquisition-board.sln -p:Configuration=Release -p:Platform=x64
+          cd acquisition-board/Build
+          msbuild OE_PLUGIN_acquisition-board.sln -p:Configuration=Release -p:Platform=x64 -nologo -v:minimal "-flp:logfile=$env:GITHUB_WORKSPACE/build.log;errorsonly"
+          if ($LASTEXITCODE) {
+            $errs = Get-Content "$env:GITHUB_WORKSPACE/build.log" | Select-Object -Unique -First 25
+            $msg = ($errs -join "%0A") -replace "::", ": :"
+            Write-Output "::error title=msbuild errors::$msg"
+            exit 1
+          }
 
       - name: Rename
         shell: pwsh
