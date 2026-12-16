@@ -30,11 +30,52 @@
 //#define DEBUG_EMULATE_HEADSTAGES 8
 //#define DEBUG_EMULATE_64CH
 
+// IMU bench test (ttm-ws, investigations/periodic-signals). Set before building:
+//   0  stock behaviour; also logs the BNO055's OPR_MODE at port scan, start and stop
+//   1  IMU off: I2C disabled on every port, the BNO055 is never probed or enabled
+//      (no IMU stream). Unplug and replug the headstage cable before scanning.
+//   2  IMU stream on, and at each acquisition start the BNO055 is switched to
+//      IMU fusion mode (accelerometer + gyroscope, magnetometer off)
+#ifndef IMU_TEST_MODE
+#define IMU_TEST_MODE 0
+#endif
+#ifndef IMU_TEST_PORT
+#define IMU_TEST_PORT 0 // 0 = port A, 1 = B, 2 = C, 3 = D
+#endif
+
 namespace
 {
 int clampHardwareCableDelay (int delay)
 {
     return jlimit (0, 15, delay);
+}
+
+constexpr uint32_t BNO_PAGE_ID = 0x07;
+constexpr uint32_t BNO_OPR_MODE = 0x3D;
+constexpr oni_reg_val_t BNO_MODE_CONFIG = 0x00;
+constexpr oni_reg_val_t BNO_MODE_IMU = 0x08;
+
+void logBnoMode (Rhd2000ONIBoard* board, const char* when)
+{
+    oni_reg_val_t val = 0;
+    int rc = board->readBnoChipRegister (IMU_TEST_PORT, BNO_OPR_MODE, &val);
+    if (rc == ONI_ESUCCESS)
+        LOGC ("IMU test (mode ", IMU_TEST_MODE, "): BNO055 OPR_MODE at ", when, " = 0x",
+              String::toHexString ((int) (val & 0xFF)), " (c = NDOF, 8 = IMU, 0 = CONFIG)");
+    else
+        LOGC ("IMU test (mode ", IMU_TEST_MODE, "): could not read BNO055 OPR_MODE at ", when, ", rc ", rc);
+}
+
+// Bosch BNO055 datasheet: switching to CONFIG takes 19 ms, from CONFIG 7 ms
+void setBnoImuMode (Rhd2000ONIBoard* board)
+{
+    int rc = board->writeBnoChipRegister (IMU_TEST_PORT, BNO_PAGE_ID, 0);
+    rc |= board->writeBnoChipRegister (IMU_TEST_PORT, BNO_OPR_MODE, BNO_MODE_CONFIG);
+    Thread::sleep (25);
+    rc |= board->writeBnoChipRegister (IMU_TEST_PORT, BNO_OPR_MODE, BNO_MODE_IMU);
+    Thread::sleep (10);
+    if (rc != ONI_ESUCCESS)
+        LOGC ("IMU test: a write to the BNO055 failed, rc ", rc);
 }
 } // namespace
 
@@ -990,6 +1031,23 @@ void AcqBoardONI::scanPortsInThread()
     if (! checkBoardMem())
         return;
     LOGDD ("DBG: SA");
+#if IMU_TEST_MODE == 1
+    if (hasI2cSupport)
+    {
+        bool enableI2c[NUMBER_OF_PORTS] = { false, false, false, false };
+
+        evalBoard->enableI2cMode (enableI2c);
+        evalBoard->resetBoard();
+
+        for (int i = 0; i < NUMBER_OF_PORTS; i += 1)
+        {
+            hasBNO[i] = false;
+            hasI2c[i] = false;
+            headstageId[i] = 0;
+        }
+        LOGC ("IMU test (mode 1): I2C and the IMU stream are off on every port");
+    }
+#else
     if (hasI2cSupport)
     {
         bool enableI2c[NUMBER_OF_PORTS] = { true, true, true, true };
@@ -1044,7 +1102,13 @@ void AcqBoardONI::scanPortsInThread()
 
         evalBoard->enableI2cMode (enableI2c);
         evalBoard->resetBoard();
+
+        if (hasBNO[IMU_TEST_PORT])
+            logBnoMode (evalBoard.get(), "port scan");
+        else
+            LOGC ("IMU test (mode ", IMU_TEST_MODE, "): no BNO055 found on port ", IMU_TEST_PORT);
     }
+#endif
 
     //Clear previous known streams
     enabledStreams.clear();
@@ -1718,6 +1782,19 @@ bool AcqBoardONI::startAcquisition()
         evalBoard->run();
     }
 
+#if IMU_TEST_MODE != 1
+    if (hasBNO[IMU_TEST_PORT])
+    {
+        const ScopedLock lock (oniLock);
+        Thread::sleep (100); // let the firmware set the chip up first, if it does so at run
+        logBnoMode (evalBoard.get(), "start, before any change");
+#if IMU_TEST_MODE == 2
+        setBnoImuMode (evalBoard.get());
+        logBnoMode (evalBoard.get(), "start, after setting IMU mode");
+#endif
+    }
+#endif
+
     blockSize = dataBlock->calculateDataBlockSizeInWords (evalBoard->getNumEnabledDataStreams(), evalBoard->isUSB3());
     //LOGD("Expecting blocksize of ", blockSize, " for ", evalBoard->getNumEnabledDataStreams(), " streams");
 
@@ -1753,6 +1830,10 @@ bool AcqBoardONI::stopAcquisition()
     if (deviceFound)
     {
         const ScopedLock lock (oniLock);
+#if IMU_TEST_MODE != 1
+        if (hasBNO[IMU_TEST_PORT])
+            logBnoMode (evalBoard.get(), "stop");
+#endif
         evalBoard->setContinuousRunMode (false);
         evalBoard->setMaxTimeStep (0);
         evalBoard->stop();

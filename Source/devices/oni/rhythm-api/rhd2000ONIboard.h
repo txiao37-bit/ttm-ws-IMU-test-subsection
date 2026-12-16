@@ -177,6 +177,10 @@ public:
     bool isBnoEnabled (const uint32_t);
     void setBnoAxisMap (const uint32_t, int);
 
+    // IMU bench test: raw I2C access to the BNO055 chip's own registers
+    int readBnoChipRegister (const uint32_t port, uint32_t chipRegister, oni_reg_val_t* value);
+    int writeBnoChipRegister (const uint32_t port, uint32_t chipRegister, oni_reg_val_t value);
+
     uint32_t getDeviceIdOnEeprom (const uint32_t);
 
     void debug_printDevTable() const;
@@ -213,6 +217,7 @@ private:
     static int oni_write_reg_mask (const oni_ctx ctx, oni_dev_idx_t dev_idx, oni_reg_addr_t addr, oni_reg_val_t value, unsigned int mask);
 
     int readByte (oni_dev_idx_t, uint32_t, oni_reg_addr_t, oni_reg_val_t*, bool);
+    int writeByte (oni_dev_idx_t, uint32_t, oni_reg_addr_t, oni_reg_val_t, bool);
     int readEepromByte (oni_dev_idx_t, uint32_t, uint8_t&);
 
     enum Rhythm_Registers

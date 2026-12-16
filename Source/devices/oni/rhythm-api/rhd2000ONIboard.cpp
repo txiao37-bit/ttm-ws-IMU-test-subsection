@@ -1299,6 +1299,34 @@ int Rhd2000ONIBoard::readByte (oni_dev_idx_t device, uint32_t i2cDevAddress, oni
     return result;
 }
 
+// Same address encoding as readByte; assumed (not documented for this board)
+// that the I2C raw device writes the byte on a register write.
+int Rhd2000ONIBoard::writeByte (oni_dev_idx_t device, uint32_t i2cDevAddress, oni_reg_addr_t i2cRegAddress, oni_reg_val_t value, bool sixteenBitAddress)
+{
+    if (! ctx)
+        return 1;
+
+    uint32_t registerAddress = (i2cRegAddress << 7) | (i2cDevAddress & 0x7F);
+    registerAddress |= sixteenBitAddress ? 0x80000000 : 0;
+
+    return oni_write_reg (ctx, device, registerAddress, value & 0xFF);
+}
+
+// BNO055 at I2C address 0x28 (COM3 low); 8-bit register addresses
+int Rhd2000ONIBoard::readBnoChipRegister (const uint32_t port, uint32_t chipRegister, oni_reg_val_t* value)
+{
+    if (! ctx || port > 3)
+        return 1;
+    return readByte (DEVICE_I2C_RAW_A + port * 2, 0x28, chipRegister, value, false);
+}
+
+int Rhd2000ONIBoard::writeBnoChipRegister (const uint32_t port, uint32_t chipRegister, oni_reg_val_t value)
+{
+    if (! ctx || port > 3)
+        return 1;
+    return writeByte (DEVICE_I2C_RAW_A + port * 2, 0x28, chipRegister, value, false);
+}
+
 int Rhd2000ONIBoard::readEepromByte (oni_dev_idx_t i2cRawAddress, uint32_t address, uint8_t& byte)
 {
     uint32_t i2cAddress = 0x50;

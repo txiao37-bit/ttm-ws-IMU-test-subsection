@@ -48,6 +48,11 @@ else()
 endif()
 
 target_compile_features(${PLUGIN_NAME} PUBLIC cxx_auto_type cxx_generalized_initializers)
+
+# IMU bench test: 0 stock (+ logging), 1 IMU off, 2 IMU fusion mode without magnetometer
+set(IMU_TEST_MODE 0 CACHE STRING "IMU bench test mode (0, 1 or 2)")
+set(IMU_TEST_PORT 0 CACHE STRING "Headstage port of the IMU (0 = A)")
+target_compile_definitions(${PLUGIN_NAME} PRIVATE IMU_TEST_MODE=${IMU_TEST_MODE} IMU_TEST_PORT=${IMU_TEST_PORT})
 target_include_directories(${PLUGIN_NAME} PUBLIC ${GUI_BASE_DIR}/JuceLibraryCode ${GUI_BASE_DIR}/JuceLibraryCode/modules ${GUI_BASE_DIR}/Plugins/Headers ${GUI_COMMONLIB_DIR}/include)
 
 set(GUI_BIN_DIR ${GUI_BASE_DIR}/Build/${CONFIGURATION_FOLDER})
