@@ -60,10 +60,14 @@ void logBnoMode (Rhd2000ONIBoard* board, const char* when)
     oni_reg_val_t val = 0;
     int rc = board->readBnoChipRegister (IMU_TEST_PORT, BNO_OPR_MODE, &val);
     if (rc == ONI_ESUCCESS)
+    {
         LOGC ("IMU test (mode ", IMU_TEST_MODE, "): BNO055 OPR_MODE at ", when, " = 0x",
               String::toHexString ((int) (val & 0xFF)), " (c = NDOF, 8 = IMU, 0 = CONFIG)");
+    }
     else
+    {
         LOGC ("IMU test (mode ", IMU_TEST_MODE, "): could not read BNO055 OPR_MODE at ", when, ", rc ", rc);
+    }
 }
 
 // Bosch BNO055 datasheet: switching to CONFIG takes 19 ms, from CONFIG 7 ms
@@ -75,7 +79,9 @@ void setBnoImuMode (Rhd2000ONIBoard* board)
     rc |= board->writeBnoChipRegister (IMU_TEST_PORT, BNO_OPR_MODE, BNO_MODE_IMU);
     Thread::sleep (10);
     if (rc != ONI_ESUCCESS)
+    {
         LOGC ("IMU test: a write to the BNO055 failed, rc ", rc);
+    }
 }
 } // namespace
 
@@ -1104,9 +1110,13 @@ void AcqBoardONI::scanPortsInThread()
         evalBoard->resetBoard();
 
         if (hasBNO[IMU_TEST_PORT])
+        {
             logBnoMode (evalBoard.get(), "port scan");
+        }
         else
+        {
             LOGC ("IMU test (mode ", IMU_TEST_MODE, "): no BNO055 found on port ", IMU_TEST_PORT);
+        }
     }
 #endif
 
@@ -1832,7 +1842,9 @@ bool AcqBoardONI::stopAcquisition()
         const ScopedLock lock (oniLock);
 #if IMU_TEST_MODE != 1
         if (hasBNO[IMU_TEST_PORT])
+        {
             logBnoMode (evalBoard.get(), "stop");
+        }
 #endif
         evalBoard->setContinuousRunMode (false);
         evalBoard->setMaxTimeStep (0);
