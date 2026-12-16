@@ -1,0 +1,56 @@
+name: IMU test build (Windows)
+
+on:
+  push:
+    branches: [imu-bench-test]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [0, 1, 2]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: acquisition-board # the folder name sets the DLL name
+
+      - name: Get GUI headers and prebuilt open-ephys.lib
+        shell: bash
+        run: |
+          git clone https://github.com/open-ephys/plugin-GUI.git --branch v1.1.0 --depth 1
+          cd plugin-GUI/Build
+          cmake -G "Visual Studio 17 2022" -A x64 ..
+          mkdir Release && cd Release
+          curl -L https://openephys.jfrog.io/artifactory/GUI-binaries/Libraries/open-ephys-lib-v1.0.0.zip --output open-ephys-lib.zip
+          unzip open-ephys-lib.zip
+
+      - name: Configure
+        shell: bash
+        run: |
+          cd acquisition-board/Build
+          cmake -G "Visual Studio 17 2022" -A x64 -DGUI_BASE_DIR="$GITHUB_WORKSPACE/plugin-GUI" -DIMU_TEST_MODE=${{ matrix.mode }} ..
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        shell: cmd
+        run: |
+          cd acquisition-board\Build
+          msbuild OE_PLUGIN_acquisition-board.sln -p:Configuration=Release -p:Platform=x64
+
+      - name: Rename
+        shell: bash
+        run: |
+          mkdir out
+          cp acquisition-board/Build/Release/acquisition-board.dll out/acquisition-board_mode${{ matrix.mode }}.dll
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acquisition-board_mode${{ matrix.mode }}
+          path: out/acquisition-board_mode${{ matrix.mode }}.dll
+          if-no-files-found: error
